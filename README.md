@@ -1,15 +1,17 @@
 # telegram-webhook-forwarder 📨
 
-A lightweight, extensible TypeScript service that forwards Telegram messages to multiple publishers. Listen to incoming Telegram messages and forward them to webhooks, databases, or any custom destination.
+A lightweight, extensible TypeScript service that forwards Telegram messages to multiple publishers. Listen to incoming Telegram messages and forward them to a webhook, a RabbitMQ queue, or a Kafka/Redpanda topic — or any custom destination.
 
 ## Features
 
-- 🔄 Real-time message forwarding
+- 🔄 Message forwarding via polling (reliable, independent of unstable push updates)
 - 📸 Support for text and image messages
-- 🔌 Extensible publisher architecture
+- 🔌 Extensible publisher architecture (webhook, RabbitMQ, Kafka/Redpanda)
+- 🏥 Health check endpoint (`GET /health`)
 - 🔐 Secure session-based authentication
-- 🐳 Docker-ready deployment
-- 📦 Built with GramJS (official Telegram client library)
+- 🐳 Docker-ready deployment (ARM64, multi-stage build)
+- 🚀 Auto-deploy to Coolify via GitHub Actions
+- 📦 Built with GramJS (Telegram client library)
 
 ## Architecture
 
@@ -22,22 +24,31 @@ telegram-webhook-forwarder/
 │   ├── ports/
 │   │   └── MessagePublisher.ts    # Publisher interface
 │   ├── adapters/
-│   │   └── WebhookPublisher.ts    # Webhook implementation
+│   │   ├── WebhookPublisher.ts    # HTTP POST implementation
+│   │   ├── RabbitMQPublisher.ts   # AMQP queue implementation
+│   │   └── KafkaPublisher.ts      # Kafka/Redpanda topic implementation
 │   ├── application/
 │   │   └── handleMessage.ts       # Message processing logic
 │   └── infra/
-│       └── telegramClient.ts      # Telegram client wrapper
-├── Dockerfile
+│       ├── telegramClient.ts      # Telegram client + polling
+│       └── healthCheck.ts         # HTTP health check server
+├── Dockerfile                     # Multi-stage build (ARM64)
+├── docker-compose.yml
+├── .github/workflows/             # CI: build, push, deploy
 ├── package.json
 ├── tsconfig.json
 └── .env
 ```
 
+### How forwarding works
+
+Push updates from Telegram servers are unreliable for some accounts/DCs (known GramJS issues), so instead of waiting for the server to push, the service **polls** all dialogs every `POLL_INTERVAL_MS` (default 5s) and forwards only messages newer than the last seen id per chat (dedupe by message id).
+
 ## Prerequisites
 
 - Node.js 22+ (or Docker)
 - Telegram API credentials (API ID and API Hash)
-- A webhook endpoint to receive messages (optional)
+- At least one destination: webhook endpoint, RabbitMQ, or Kafka/Redpanda (all optional individually)
 
 ## Getting Started
 
@@ -69,6 +80,10 @@ API_ID=your_api_id
 API_HASH=your_api_hash
 TELEGRAM_SESSION=
 WEBHOOK_URL=https://your-webhook-endpoint.com/webhook
+RABBITMQ_URL=amqp://user:pass@host:5672
+RABBITMQ_QUEUE=telegram-messages
+KAFKA_BROKERS=redpanda:9092
+KAFKA_TOPIC=telegram-messages
 ```
 
 ### 3. First Run (Generate Session)
@@ -108,6 +123,25 @@ npm start
 docker build -t telegram-webhook-forwarder .
 docker run -d --env-file .env telegram-webhook-forwarder
 ```
+
+**Docker Compose:**
+```bash
+docker compose up -d --build
+```
+
+## Publishers
+
+All publishers implement the `MessagePublisher` interface and receive the same JSON payload. Each one is **optional**: if its configuration is empty, it logs a warning and skips sending — the app runs fine with any combination (even a single publisher).
+
+| Publisher | Env | Behavior |
+|-----------|-----|----------|
+| `WebhookPublisher` | `WEBHOOK_URL` | `POST` JSON to the URL. Skipped if empty. |
+| `RabbitMQPublisher` | `RABBITMQ_URL`, `RABBITMQ_QUEUE` (default `telegram-messages`) | Publishes JSON to a durable queue (`persistent: true`). Auto-reconnects on failure. |
+| `KafkaPublisher` | `KAFKA_BROKERS`, `KAFKA_TOPIC`, `KAFKA_CLIENT_ID`, `KAFKA_SSL`, `KAFKA_SASL_*` | Sends JSON to the topic, keyed by `chatId`. Compatible with Apache Kafka and Redpanda. Supports SASL (`plain`, `scram-sha-256`, `scram-sha-512`) + SSL. |
+
+To use only RabbitMQ, for example, just leave `WEBHOOK_URL` and `KAFKA_BROKERS`/`KAFKA_TOPIC` empty.
+
+In n8n, consume with a **RabbitMQ Trigger** node (queue `telegram-messages`) or a **Kafka Trigger** node (topic `telegram-messages`).
 
 ## Extending with Custom Publishers
 
@@ -219,9 +253,34 @@ Messages are forwarded to publishers as JSON:
 | `API_ID` | Telegram API ID from my.telegram.org | ✅ |
 | `API_HASH` | Telegram API Hash from my.telegram.org | ✅ |
 | `TELEGRAM_SESSION` | Session string (generated on first login) | ✅ |
-| `WEBHOOK_URL` | Your webhook endpoint URL | ⚠️ Optional* |
+| `WEBHOOK_URL` | Webhook endpoint URL | ⚠️ Optional* |
+| `RABBITMQ_URL` | AMQP URL, e.g. `amqp://user:pass@host:5672` | ⚠️ Optional* |
+| `RABBITMQ_QUEUE` | Queue name (default `telegram-messages`) | ⚠️ Optional |
+| `KAFKA_BROKERS` | Comma-separated brokers, e.g. `redpanda:9092` | ⚠️ Optional* |
+| `KAFKA_TOPIC` | Topic name, e.g. `telegram-messages` | ⚠️ Optional* |
+| `KAFKA_CLIENT_ID` | Kafka client id (default `telegram-forwarder`) | ⚠️ Optional |
+| `KAFKA_SSL` | `true`/`false` (default `false`) | ⚠️ Optional |
+| `KAFKA_SASL_USERNAME` | SASL username (empty = no auth) | ⚠️ Optional |
+| `KAFKA_SASL_PASSWORD` | SASL password | ⚠️ Optional |
+| `KAFKA_SASL_MECHANISM` | `plain`, `scram-sha-256` (default) or `scram-sha-512` | ⚠️ Optional |
+| `PORT` | Health check server port (default `3000`) | ⚠️ Optional |
+| `POLL_INTERVAL_MS` | Polling interval in ms (default `5000`) | ⚠️ Optional |
 
-*If `WEBHOOK_URL` is empty, the WebhookPublisher will skip sending messages.
+*Each publisher is skipped when its own URL/brokers/topic is empty.
+
+## Health Check
+
+`GET /health` on `PORT` (default 3000) returns `200 { status: "OK" }` when the Telegram client is connected, `503` otherwise. Used by the `docker-compose.yml` healthcheck.
+
+## Deploy (CI + Coolify)
+
+Push to `main` triggers `.github/workflows/build-and-push.yml`:
+
+1. Build (ARM64 only, native `ubuntu-24.04-arm` runner) and push to `ghcr.io/<owner>/telegram-webhook-forwarder:latest`
+2. `POST` to the `COOLIFY_WEBHOOK` (Bearer `COOLIFY_TOKEN`) to redeploy
+3. A daily `daily-restart.yml` cron restarts the app at 05:00 BRT
+
+Required GitHub secrets: `COOLIFY_WEBHOOK`, `COOLIFY_TOKEN`. Configure the app env vars (`API_ID`, `TELEGRAM_SESSION`, publishers…) directly in Coolify.
 
 ## Security Notes
 
