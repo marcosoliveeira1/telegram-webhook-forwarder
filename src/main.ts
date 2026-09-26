@@ -3,6 +3,7 @@ import { TelegramService } from "./infra/telegramClient";
 import { MessageHandler } from "./application/handleMessage";
 import { WebhookPublisher } from "./adapters/WebhookPublisher";
 import { RabbitMQPublisher } from "./adapters/RabbitMQPublisher";
+import { KafkaPublisher } from "./adapters/KafkaPublisher";
 import { HealthCheckServer } from "./infra/healthCheck";
 
 dotenv.config();
@@ -13,6 +14,13 @@ const session = process.env.TELEGRAM_SESSION ?? "";
 const webhookUrl = process.env.WEBHOOK_URL ?? "";
 const rabbitUrl = process.env.RABBITMQ_URL ?? "";
 const rabbitQueue = process.env.RABBITMQ_QUEUE ?? "telegram-messages";
+const kafkaBrokers = (process.env.KAFKA_BROKERS ?? "").split(",").map(s => s.trim()).filter(Boolean);
+const kafkaTopic = process.env.KAFKA_TOPIC ?? "";
+const kafkaClientId = process.env.KAFKA_CLIENT_ID ?? "telegram-forwarder";
+const kafkaSsl = (process.env.KAFKA_SSL ?? "false").toLowerCase() === "true";
+const kafkaSaslUser = process.env.KAFKA_SASL_USERNAME ?? "";
+const kafkaSaslPass = process.env.KAFKA_SASL_PASSWORD ?? "";
+const kafkaSaslMech = (process.env.KAFKA_SASL_MECHANISM ?? "scram-sha-256") as "plain" | "scram-sha-256" | "scram-sha-512";
 const port = Number(process.env.PORT) || 3000;
 
 console.log("🚀 Starting Telegram Bot with the following configuration:")
@@ -22,6 +30,8 @@ console.log(`- Session: ${session} (${session ? "✅ Provided" : "❌ Missing"})
 console.log(`- Webhook URL: ${webhookUrl ? "✅ Provided" : "❌ Missing"}`)
 console.log(`- RabbitMQ URL: ${rabbitUrl ? "✅ Provided" : "❌ Missing"}`)
 console.log(`- RabbitMQ Queue: ${rabbitQueue}`);
+console.log(`- Kafka Brokers: ${kafkaBrokers.length > 0 ? kafkaBrokers.join(",") : "❌ Missing"}`)
+console.log(`- Kafka Topic: ${kafkaTopic || "❌ Missing"}`);
 console.log(`- Health Check Port: ${port}`);
 
 async function startApp() {
@@ -43,6 +53,15 @@ async function startApp() {
   const publishers = [
     new WebhookPublisher(webhookUrl),
     new RabbitMQPublisher(rabbitUrl, rabbitQueue),
+    new KafkaPublisher({
+      brokers: kafkaBrokers,
+      topic: kafkaTopic,
+      clientId: kafkaClientId,
+      ssl: kafkaSsl,
+      sasl: kafkaSaslUser && kafkaSaslPass
+        ? { mechanism: kafkaSaslMech, username: kafkaSaslUser, password: kafkaSaslPass }
+        : undefined,
+    }),
   ];
 
   const handler = new MessageHandler(publishers);
