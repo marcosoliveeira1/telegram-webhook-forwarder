@@ -9,7 +9,7 @@ on:
 
 jobs:
   build-and-push:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     permissions:
       contents: read
       packages: write
@@ -17,21 +17,6 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          # cache: "pnpm"
-
-      # - name: Install dependencies
-      #   run: pnpm install --frozen-lockfile
-
-      # - name: Run Quality Checks
-      #   run: pnpm quality
-
-      # - name: Run Tests with Coverage
-      #   run: pnpm test:coverage
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v3
@@ -56,9 +41,6 @@ jobs:
       - name: Inspect Tags
         run: echo "The tags are ${{ steps.meta.outputs.tags }}"
 
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
-
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
@@ -67,8 +49,7 @@ jobs:
         with:
           context: .
           push: true
-          # Adicione esta linha para build multi-arch
-          platforms: linux/amd64,linux/arm64
+          platforms: linux/arm64
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           # Otimização: Cache para acelerar builds futuros
