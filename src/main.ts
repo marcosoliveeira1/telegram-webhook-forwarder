@@ -2,6 +2,7 @@ import * as dotenv from "dotenv";
 import { TelegramService } from "./infra/telegramClient";
 import { MessageHandler } from "./application/handleMessage";
 import { WebhookPublisher } from "./adapters/WebhookPublisher";
+import { RabbitMQPublisher } from "./adapters/RabbitMQPublisher";
 import { HealthCheckServer } from "./infra/healthCheck";
 
 dotenv.config();
@@ -10,6 +11,8 @@ const apiId = Number(process.env.API_ID);
 const apiHash = process.env.API_HASH ?? "";
 const session = process.env.TELEGRAM_SESSION ?? "";
 const webhookUrl = process.env.WEBHOOK_URL ?? "";
+const rabbitUrl = process.env.RABBITMQ_URL ?? "";
+const rabbitQueue = process.env.RABBITMQ_QUEUE ?? "telegram-messages";
 const port = Number(process.env.PORT) || 3000;
 
 console.log("🚀 Starting Telegram Bot with the following configuration:")
@@ -17,6 +20,8 @@ console.log(`- API ID: ${apiId}`)
 console.log(`- API Hash: ${apiHash ? "✅ Provided" : "❌ Missing"}`)
 console.log(`- Session: ${session} (${session ? "✅ Provided" : "❌ Missing"})`)
 console.log(`- Webhook URL: ${webhookUrl ? "✅ Provided" : "❌ Missing"}`)
+console.log(`- RabbitMQ URL: ${rabbitUrl ? "✅ Provided" : "❌ Missing"}`)
+console.log(`- RabbitMQ Queue: ${rabbitQueue}`);
 console.log(`- Health Check Port: ${port}`);
 
 async function startApp() {
@@ -36,7 +41,8 @@ async function startApp() {
   }
 
   const publishers = [
-    new WebhookPublisher(webhookUrl)
+    new WebhookPublisher(webhookUrl),
+    new RabbitMQPublisher(rabbitUrl, rabbitQueue),
   ];
 
   const handler = new MessageHandler(publishers);
