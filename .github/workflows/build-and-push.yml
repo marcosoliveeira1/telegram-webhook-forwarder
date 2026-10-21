@@ -58,4 +58,4 @@ jobs:
 
       - name: Deploy to Coolify
         run: |
-          curl --request POST '${{ secrets.COOLIFY_WEBHOOK }}' --header 'Authorization: Bearer ${{ secrets.COOLIFY_TOKEN }}'
+          curl -fsS --request POST '${{ secrets.DEPLOY_WEBHOOK_URL }}/telegram-webhook-forwarder' --header 'X-Deploy-Token: ${{ secrets.DEPLOY_WEBHOOK_TOKEN }}'
