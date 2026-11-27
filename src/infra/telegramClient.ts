@@ -39,7 +39,10 @@ export class TelegramService {
     await this.client.getDialogs({ limit: 1000 });
 
     console.log("✅ Conectado e escutando ativamente!");
-    console.log("🔑 Save this session string:\n", this.client.session.save());
+    // A session string dá acesso total à conta: só imprime quando pedido (ex.: primeiro login local).
+    if ((process.env.PRINT_SESSION ?? "").toLowerCase() === "true") {
+      console.log("🔑 Save this session string:\n", this.client.session.save());
+    }
     return this.client;
   }
 

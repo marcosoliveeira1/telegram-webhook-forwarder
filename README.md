@@ -91,7 +91,7 @@ KAFKA_TOPIC=telegram-messages
 On first run, you'll need to authenticate and generate a session string:
 
 ```bash
-npm run dev
+PRINT_SESSION=true npm run dev
 ```
 
 Follow the prompts to:
@@ -99,7 +99,7 @@ Follow the prompts to:
 2. Enter the verification code sent to Telegram
 3. Enter your 2FA password (if enabled)
 
-The service will print a session string. **Copy this string** and add it to your `.env` file:
+With `PRINT_SESSION=true` the service prints the session string (it is never logged otherwise). **Copy this string** and add it to your `.env` file:
 
 ```env
 TELEGRAM_SESSION=your_session_string_here
@@ -265,6 +265,7 @@ Messages are forwarded to publishers as JSON:
 | `KAFKA_SASL_MECHANISM` | `plain`, `scram-sha-256` (default) or `scram-sha-512` | ⚠️ Optional |
 | `PORT` | Health check server port (default `3000`) | ⚠️ Optional |
 | `POLL_INTERVAL_MS` | Polling interval in ms (default `5000`) | ⚠️ Optional |
+| `PRINT_SESSION` | `true` prints the session string after login (first run only; default off) | ⚠️ Optional |
 | `SEARCH_TOKEN` | Bearer token for `GET /search` (empty = route disabled) | ⚠️ Optional |
 | `SEARCH_TIMEOUT_MS` | Max time per search request (default `60000`) | ⚠️ Optional |
 

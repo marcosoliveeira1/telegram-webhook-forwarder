@@ -26,7 +26,7 @@ const port = Number(process.env.PORT) || 3000;
 console.log("🚀 Starting Telegram Bot with the following configuration:")
 console.log(`- API ID: ${apiId}`)
 console.log(`- API Hash: ${apiHash ? "✅ Provided" : "❌ Missing"}`)
-console.log(`- Session: ${session} (${session ? "✅ Provided" : "❌ Missing"})`)
+console.log(`- Session: ${session ? "✅ Provided" : "❌ Missing"}`)
 console.log(`- Webhook URL: ${webhookUrl ? "✅ Provided" : "❌ Missing"}`)
 console.log(`- RabbitMQ URL: ${rabbitUrl ? "✅ Provided" : "❌ Missing"}`)
 console.log(`- RabbitMQ Queue: ${rabbitQueue}`);
