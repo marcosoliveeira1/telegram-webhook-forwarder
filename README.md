@@ -265,12 +265,32 @@ Messages are forwarded to publishers as JSON:
 | `KAFKA_SASL_MECHANISM` | `plain`, `scram-sha-256` (default) or `scram-sha-512` | ⚠️ Optional |
 | `PORT` | Health check server port (default `3000`) | ⚠️ Optional |
 | `POLL_INTERVAL_MS` | Polling interval in ms (default `5000`) | ⚠️ Optional |
+| `SEARCH_TOKEN` | Bearer token for `GET /search` (empty = route disabled) | ⚠️ Optional |
+| `SEARCH_TIMEOUT_MS` | Max time per search request (default `60000`) | ⚠️ Optional |
 
 *Each publisher is skipped when its own URL/brokers/topic is empty.
 
 ## Health Check
 
 `GET /health` on `PORT` (default 3000) returns `200 { status: "OK" }` when the Telegram client is connected, `503` otherwise. Used by the `docker-compose.yml` healthcheck.
+
+## Message search
+
+`GET /search` on the same port searches the history of the account's chats through the already connected client (same process and connection, so no second session). Enabled only when `SEARCH_TOKEN` is set. Keep the port on an internal network: the route reads the account's messages.
+
+```bash
+curl -H "Authorization: Bearer $SEARCH_TOKEN" \
+  "http://telegram-forwarder:3000/search?q=bambu%20lab%20a1&chat=zFinnY,Ofertas%20Gamer&limit=500&since=2025-11-01"
+```
+
+| Param | Description |
+|-------|-------------|
+| `q` | Text to search (required; Telegram's server-side search) |
+| `chat` | `@username`, numeric id or part of the title. Comma-separated or repeated. Omitted = global search across all joined chats |
+| `limit` | Max results per chat (global: in total). Default `100`, max `1000` |
+| `since` | Only messages on or after this date (ISO, e.g. `2025-11-01`) |
+
+Response: `{ q, count, errors, results: [{ chat, chatId, id, date, text, link }] }`, newest first. `link` is `https://t.me/<username>/<id>` (or `t.me/c/...` for private channels). Chats that fail to resolve go to `errors` without failing the request.
 
 ## Deploy (CI + Coolify)
 

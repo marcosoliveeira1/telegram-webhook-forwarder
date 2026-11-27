@@ -43,6 +43,10 @@ export class TelegramService {
     return this.client;
   }
 
+  getClient(): TelegramClient {
+    return this.client;
+  }
+
   isConnected(): boolean {
     return this?.client && this?.client?.connected === true;
   }

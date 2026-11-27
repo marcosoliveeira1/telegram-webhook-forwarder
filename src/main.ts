@@ -38,7 +38,7 @@ async function startApp() {
   const telegram = new TelegramService(apiId, apiHash, session);
 
   // Start health check server
-  const healthCheck = new HealthCheckServer(telegram, port);
+  const healthCheck = new HealthCheckServer(telegram, port, process.env.SEARCH_TOKEN ?? "");
   healthCheck.start();
 
   const client = await telegram.connect();
